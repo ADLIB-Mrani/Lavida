@@ -17,3 +17,14 @@ Avec Node 22, lancer `npm ci`, `npm test`, puis `npm run build`. Servir `dist` s
 ## Vérification manuelle
 
 Avec des données fictives, enregistrer une journée, recharger, déverrouiller, vérifier l'exclusion du récit du bilan par défaut, puis tester le téléchargement et la restauration. Avant une ouverture à grande échelle, vérifier les quotas Appwrite, le comportement intercomptes, les navigateurs mobiles et la performance GPU.
+
+## Parcours et manuscrit
+
+Les mesures et émotions sont facultatives. Sommeil en heures, énergie et stress de 1 à 5. Les comparaisons utilisent la moyenne de chaque mesure dans la sélection et excluent les jours sans valeur. Elles demandent au moins deux observations de chaque côté du seuil.
+
+Le journal accepte un objectif par jour. Pour lier plusieurs étapes, reprendre le même intitulé. Le calendrier iCalendar importe un événement générique sur la journée choisie. Aucun contenu du journal ne figure dans ce fichier.
+
+Les pages anciennes restent lisibles. Un livre enregistré ajoute un manuscrit indépendant dans la sauvegarde chiffrée v2. Effacer ou modifier une journée n'efface pas un texte déjà copié dans le livre ou dans une sauvegarde antérieure. Le bilan ne contient par défaut que les humeurs et les thèmes. Toute impression et tout fichier texte sont en clair.
+
+L’assistant de réflexion reçoit les indicateurs calculés et de courts extraits des trois dernières pages de la sélection. Le mode livre travaille sur le texte de l’aperçu. Ces deux fonctions locales nécessitent WebGPU. Les questions guidées, les pistes calculées à partir des entrées et les chapitres chronologiques restent disponibles sans modèle.
+

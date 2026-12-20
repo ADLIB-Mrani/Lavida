@@ -43,3 +43,59 @@ test("dates and escaping", () => {
   assert.equal(day(at("2024-02-29")), "2024-02-29");
   assert.equal(esc("</textarea>"), "&lt;/textarea&gt;");
 });
+import {
+  groups,
+  measures,
+  passages,
+  validateExtra,
+  eventFile,
+} from "./src/journey.js";
+test("encrypted manuscript with v1 compatibility", async () => {
+  const secret = await derive("test_password");
+  const book = { title: "Mon histoire", by: "Nom", text: "Mon secret" };
+  const v1 = await seal({}, secret);
+  assert.equal((await openVault(v1, "test_password")).manuscript, null);
+  const v2 = await seal({}, secret, book);
+  assert.ok(!v2.includes("Mon secret"));
+  assert.deepEqual((await openVault(v2, "test_password")).manuscript, book);
+});
+test("measurements ignore missing days and separate small samples", () => {
+  const rows = [
+    { sleep: 6, mood: 0 },
+    { sleep: 6, mood: 1 },
+    { sleep: 8, mood: 3 },
+    { sleep: 8, mood: 4 },
+    { mood: 0 },
+  ];
+  assert.deepEqual(measures(rows)[0], {
+    k: "sleep",
+    n: 4,
+    avg: 7,
+    h: 2,
+    l: 2,
+    above: 4.5,
+    below: 1.5,
+  });
+  assert.equal(measures(rows.slice(1))[0].above, null);
+  assert.equal(measures(rows)[1], null);
+  assert.ok(validateExtra({ sleep: 0, stress: 5, energy: null }));
+  assert.ok(!validateExtra({ sleep: 25 }));
+  assert.ok(!validateExtra({ emotions: ["unknown"] }));
+});
+test("group goals by normalized name retaining the latest state", () => {
+  const list = groups(
+    [
+      { date: "2020-04-04", goal: " Un rêve ", status: "active" },
+      { date: "2021-10-10", goal: "un  RÊVE", status: "done" },
+    ],
+    "goal",
+  );
+  assert.equal(list.length, 1);
+  assert.equal(list[0].last.status, "done");
+});
+test("calendar export is generic and prose splitting respects code points", () => {
+  const text = eventFile("2026-12-24");
+  assert.ok(text.includes("VALUE=DATE:20261224"));
+  assert.ok(text.includes("SUMMARY:Un moment pour moi"));
+  assert.deepEqual(passages("1234567🌙abcdef", 8), ["1234567", "🌙abcdef"]);
+});

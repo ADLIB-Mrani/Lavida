@@ -1,3 +1,4 @@
+import { validateExtra } from "./journey.js";
 export const day = (d) =>
   [d.getFullYear(), d.getMonth() + 1, d.getDate()]
     .map((x) => String(x).padStart(2, "0"))
@@ -51,15 +52,15 @@ export async function derive(pass, salt = b64(bytes(16))) {
   );
   return { key, salt };
 }
-export async function seal(entries, { key, salt }) {
+export async function seal(entries, { key, salt }, manuscript = null) {
   const iv = bytes(12);
   const data = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
-    encode(JSON.stringify(entries)),
+    encode(JSON.stringify(manuscript ? { entries, manuscript } : entries)),
   );
   return JSON.stringify({
-    v: 1,
+    v: manuscript ? 2 : 1,
     salt,
     iv: b64(iv),
     data: b64(new Uint8Array(data)),
@@ -67,9 +68,9 @@ export async function seal(entries, { key, salt }) {
 }
 export async function openVault(json, password) {
   const { v, salt, iv, data } = JSON.parse(json);
-  if (v !== 1 || typeof salt !== "string") throw Error();
+  if (![1, 2].includes(v) || typeof salt !== "string") throw Error();
   const secret = await derive(password, salt);
-  const entries = JSON.parse(
+  const payload = JSON.parse(
     new TextDecoder().decode(
       await crypto.subtle.decrypt(
         { name: "AES-GCM", iv: raw(iv) },
@@ -78,19 +79,31 @@ export async function openVault(json, password) {
       ),
     ),
   );
+  const entries = v === 2 ? payload.entries : payload;
+  const manuscript = v === 2 ? payload.manuscript : null;
+  if (
+    !entries ||
+    Array.isArray(entries) ||
+    typeof entries !== "object" ||
+    (v === 2 &&
+      (!manuscript ||
+        ["title", "by", "text"].some((k) => typeof manuscript[k] !== "string")))
+  )
+    throw Error();
   for (const [d, e] of Object.entries(entries)) {
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(d) ||
       day(at(d)) !== d ||
       !Number.isInteger(e.mood) ||
       !moods[e.mood] ||
+      !validateExtra(e) ||
       !Array.isArray(e.tags) ||
       e.tags.some((t) => !tags.includes(t)) ||
       fields.some((k) => typeof e[k] !== "string")
     )
       throw Error();
   }
-  return { secret, entries };
+  return { secret, entries, manuscript };
 }
 export function patterns(rows) {
   const mean = (arr) => arr.reduce((s, e) => s + e.mood + 1, 0) / arr.length;

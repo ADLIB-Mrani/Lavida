@@ -1,3 +1,12 @@
+import {
+  metrics,
+  emotions,
+  measures,
+  groups,
+  recurring,
+  eventFile,
+  passages,
+} from "./journey.js";
 import { icon as I, logo, face, art, sprig, colors } from "./art.js";
 import {
   day,
@@ -106,9 +115,10 @@ function nav() {
     t("Tendances", "Tatawor"),
     t("Mon livre", "Ktabi"),
     t("Bilan", "Khoulassa"),
+    t("Objectifs", "Ahdafi"),
   ];
   $("header").innerHTML =
-    `<div class="bar"><button class="brand" data-a="nav0">${logo}Lavida</button><nav>${names.map((s, i) => btn("nav" + i, s, ["NotebookPen", "ChartNoAxesCombined", "BookOpen", "FileHeart"][i], view === i ? "active" : "")).join("")}</nav><div class="actions">${btn("lang", dar ? "Darija" : "FR", "Globe2", "lang")}${small("vault", "LockKeyhole", "Confidentialité et sauvegardes")}</div></div>`;
+    `<div class="bar"><button class="brand" data-a="nav0">${logo}Lavida</button><nav>${names.map((s, i) => btn("nav" + i, s, ["NotebookPen", "ChartNoAxesCombined", "BookOpen", "FileHeart", "Compass"][i], view === i ? "active" : "")).join("")}</nav><div class="actions">${btn("lang", dar ? "Darija" : "FR", "Globe2", "lang")}${small("vault", "LockKeyhole", "Confidentialité et sauvegardes")}</div></div>`;
 }
 function render() {
   nav();
@@ -121,6 +131,7 @@ function render() {
     t("Mes tendances", "Tatawor dyali"),
     t("Mon livre", "Ktabi"),
     t("Mon bilan", "Khoulassa"),
+    t("Mes objectifs", "Ahdafi"),
   ];
   const subs = [
     t(
@@ -137,13 +148,374 @@ function render() {
       "Khtar ach baghi twerri l tbib dyalk.",
     ),
   ];
+  subs.push(
+    t("De tes envies à tes prochaines actions.", "Men l2a7lam l khotwat."),
+  );
   main.innerHTML = `<section class="banner">${art}<div class="intro"><div class="eyebrow">${I("CalendarDays")}${cap(fmt(view ? today() : date))}</div><h1>${titles[view]}</h1><div>${subs[view]}</div></div></section><div id="body"></div>`;
   if (!view) journal();
-  else if (!Object.keys(entries).length)
+  else if (view === 4) journey();
+  else if (!Object.keys(entries).length && !(view === 2 && manuscript))
     $("#body").innerHTML =
       `<section class="card empty">${I(["", "ChartNoAxesCombined", "BookOpen", "FileHeart"][view])}<h2>${t("Tout commence par une page", "Bda b awal saf7a")}</h2><p>${t("Enregistre une première journée pour retrouver ici tes " + ["", "tendances", "souvenirs", "notes pour la séance"][view] + ".", "Kteb 3la nharek bach yban hna.")}</p>${btn("nav0", t("Écrire dans mon journal", "Nkteb 3la nhari"), "Feather", "primary")}</section>`;
   else report();
 }
+let manuscript = null;
+const metricName = (k) =>
+  ({
+    sleep: t("Sommeil", "N3as"),
+    energy: t("Énergie", "Ta9a"),
+    stress: t("Stress", "Stress"),
+  })[k];
+const emotionName = (s) =>
+  dar
+    ? [
+        "Fer7a",
+        "Ra7a",
+        "Fakhr",
+        "Imtinan",
+        "7ozn",
+        "Khouf",
+        "Ghadab",
+        "We7da",
+        "I7bat",
+        "Amal",
+      ][emotions.indexOf(s)]
+    : s;
+const states = () => ({
+  active: t("En cours", "Mazal"),
+  stuck: t("Bloqué", "M3ettel"),
+  done: t("Atteint", "Wselt"),
+});
+const status = (e) => states()[e.status || "active"];
+const allRows = () =>
+  Object.keys(entries)
+    .sort()
+    .map((date) => ({ ...entries[date], date }));
+const objectives = () => groups(allRows(), "goal");
+const val = (k, x) =>
+  x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) +
+  (k === "sleep" ? " h" : " / 5");
+function daily(e) {
+  return `<div class="vitals">${metrics.map((k) => `<label>${metricName(k)}${k === "sleep" ? `<input type="number" step="0.25" min="0" max="24" id="sleep" placeholder="${t("Heures", "Sway3")}" value="${e?.sleep ?? ""}">` : `<select id="${k}"><option value="">— / 5</option>${[1, 2, 3, 4, 5].map((i) => `<option value="${i}" ${e?.[k] === i ? "selected" : ""}>${i} / 5</option>`).join("")}</select>`}</label>`).join("")}</div>`;
+}
+function emotionBar(e) {
+  return `<div class="chips emotions">${emotions.map((v) => `<label><input type="checkbox" value="${v}" ${e?.emotions?.includes(v) ? "checked" : ""}>${emotionName(v)}</label>`).join("")}</div>`;
+}
+function goalInput(e) {
+  const list = objectives().filter((g) => g.last.date <= date);
+  return `${list.length ? `<label class="picker">${t("Reprendre un objectif", "Kemmel hadaf")}<select id="existing"><option value="">${t("Choisir dans mon parcours", "Khtar hadaf")}</option>${list.map((g, i) => `<option value="${i}">${E(g.title.slice(0, 90))}</option>`).join("")}</select></label>` : ""}
+ <label class="field"><span>${I("Compass")}${labels()[2]}</span><textarea rows="1" dir="auto" maxlength="16000" id="goal" placeholder="${t("Par exemple, reprendre le dessin", "Matalan, nrje3 nrssem")}">${E(e?.goal)}</textarea></label>
+ <div class="steps"><label>${t("Où j’en suis", "Fin wselt")}<select id="status">${Object.entries(
+   states(),
+ )
+   .map(
+     ([k, v]) =>
+       `<option value="${k}" ${e?.status === k ? "selected" : ""}>${v}</option>`,
+   )
+   .join(
+     "",
+   )}</select></label><label>${t("Mon prochain pas", "Khotwa jaya")}<input id="next" maxlength="300" dir="auto" value="${E(e?.next)}" placeholder="${t("Dessiner 10 minutes", "Nrsem 10 d9aye9")}"></label></div>`;
+}
+function readExtra() {
+  return {
+    sleep: $("#sleep").value === "" ? null : Number($("#sleep").value),
+    energy: Number($("#energy").value) || null,
+    stress: Number($("#stress").value) || null,
+    emotions: all(".emotions :checked").map((n) => n.value),
+    next: $("#next").value.trim(),
+    status: $("#status").value,
+    memory: $("#memory").value.trim(),
+  };
+}
+function fillGoal(i) {
+  const g = objectives().filter((g) => g.last.date <= date)[i];
+  if (!g) return;
+  $("#goals").open = true;
+  $("#goal").value = g.title;
+  $("#status").value = g.last.status || "active";
+  $("#next").value = g.last.next || "";
+  dirty = true;
+  $("#goal").focus();
+}
+function journey() {
+  const gs = objectives(),
+    n = gs.filter((g) => g.last.status === "done").length;
+  $("#body").innerHTML =
+    `<div class="layout"><div class="stack"><div class="card"><div class="row"><h2>${t("Mon parcours", "Massari")}</h2>${btn("newGoal", t("Objectif du jour", "Hadaf lyoma"), "PenLine", "primary")}</div>
+ <p>${t("Choisis un objectif par jour. Reprends son nom dans une autre page pour y ajouter une étape.", "3awed khtar nafs lhadaf f daftarek bach ttbbe3 tatawor dyalk.")}</p>
+ <div class="counts">${Object.entries(states())
+   .map(
+     ([k, v]) =>
+       `<div><strong>${gs.filter((g) => (g.last.status || "active") === k).length}</strong>${v}</div>`,
+   )
+   .join("")}</div></div>
+ ${gs
+   .map(
+     (
+       g,
+       i,
+     ) => `<section class="card track"><div class="row"><span class="badge ${g.last.status || "active"}">${status(g.last)}</span><small>${g.items.length} · ${fmt(g.last.date)}</small></div>
+ <h2 dir="auto">${E(g.title)}</h2>
+ ${[
+   ["next", t("Prochain pas", "Khotwa jaya")],
+   ["strength", labels()[3]],
+   ["block", labels()[4]],
+ ]
+   .map(([k, v]) =>
+     g.last[k]
+       ? `<p><b>${v}</b><span dir="auto">${E(g.last[k])}</span></p>`
+       : "",
+   )
+   .join("")}
+ <details><summary>${t("Voir le chemin parcouru", "Chouf lmassar")}${I("ChevronDown")}</summary>${g.items
+   .slice()
+   .reverse()
+   .map(
+     (e) =>
+       `<button data-a="date" class="history" data-day="${e.date}">${face(e.mood)}<span>${fmt(e.date)} · ${status(e)}<small>${E(e.next || e.block || e.strength)}</small></span>${I("ChevronRight")}</button>`,
+   )
+   .join("")}</details>
+ <div class="wrap" data-goal="${i}">${btn("continueGoal", t("Suivre aujourd’hui", "Tbbe3 lyoma"), "ArrowRight", "primary")}${g.last.status !== "done" ? btn("reminder", t("Planifier", "Planifi"), "CalendarDays") : ""}</div></section>`,
+   )
+   .join("")}</div>
+ <aside><div class="inspire">${sprig}<b>${I("Sparkles")}${t("Un pas à la fois", "Khotwa b khotwa")}</b><p>${n ? t(n + " objectif(s) atteint(s). Qu’est-ce qui t’a aidé à avancer ?", "Ach li 3awnek twsel ?") : t("Quelle petite action peux-tu faire en dix minutes ?", "Ach t9der dir f 10 d9aye9 ?")}</p></div>
+ ${repeats(allRows())}</aside></div>`;
+}
+function repeats(rows) {
+  return ["strength", "block"]
+    .map((k, i) => {
+      const values = recurring(rows, k);
+      return values.length
+        ? `<section class="card mini"><h3>${I(i ? "Leaf" : "Sun")}${i ? t("Mes obstacles", "L3awa2i9") : t("Mes forces", "No9at 9owti")}</h3>${values.map((g) => `<div class="row stat"><span dir="auto">${E(g.title)}</span><small>×${g.items.length}</small></div>`).join("")}</section>`
+        : "";
+    })
+    .join("");
+}
+function interviewer() {
+  const q = dar
+    ? [
+        "Khtar nhar",
+        "Fin kberti ? Ach ba9i f balek men had lblassa ?",
+        "Chkon bdel lik 7yatek ? 7ki 3la wa7ed lmow9if.",
+        "Achmen 9arar bdel tri9ek ?",
+        "Achmen 7aja s3iba fotti ? Ach 3awnek ?",
+        "Chno bghiti yb9a f bal nass 3lik ?",
+      ]
+    : [
+        "Sans question",
+        "Enfance · Quel lieu de ton enfance peux-tu encore décrire les yeux fermés ?",
+        "Rencontre · Qui a changé ta façon de voir le monde ? Raconte une scène précise.",
+        "Tournant · Quel choix a changé la suite de ton histoire ?",
+        "Épreuve · Qui ou quoi t’a aidé à traverser ce moment ?",
+        "Héritage · Que voudrais-tu transmettre à ceux qui te liront ?",
+      ];
+  modal(
+    t("Un souvenir à raconter", "Dikra bghit n7kiha"),
+    `<p>${t("Choisis la date de ta page et une question si tu veux. Tu pourras compléter une page déjà écrite.", "Khtar nhar o sou2al bach tbda.")}</p><form id="interview"><input aria-label="Date" type="date" min="1000-01-01" max="${today()}" value="${date}" required><select aria-label="Question" id="question">${q.map((p, i) => `<option value="${i}">${p}</option>`).join("")}</select><p id="questionText"></p><button class="primary">${t("Ouvrir cette page", "7ell saf7a")}</button></form>`,
+  );
+  $("#question").onchange = () =>
+    ($("#questionText").textContent = $("#question").selectedIndex
+      ? $("#question").selectedOptions[0].textContent
+      : "");
+}
+
+function comparisons(rows) {
+  const ms = measures(rows).filter(Boolean);
+  const feelings = recurring(rows, "emotions");
+  const gs = groups(rows, "goal");
+  const g = gs.find((g) => g.last.status !== "done");
+  const { high, low } = patterns(rows);
+  const prompt = g
+    ? g.last.next
+      ? t(
+          "Pour « " +
+            g.title +
+            " », tu avais prévu « " +
+            g.last.next +
+            " ». Quel créneau peux-tu lui réserver ?",
+          "F « " + g.title + " », imta t9der dir « " + g.last.next + " » ?",
+        )
+      : g.last.block
+        ? t(
+            "Tu as noté « " +
+              g.last.block +
+              " » pour « " +
+              g.title +
+              " ». Quelle version plus simple de cet objectif pourrais-tu essayer ?",
+            "Ach t9der tbessel f « " + g.title + " » ?",
+          )
+        : t(
+            "Découpe « " +
+              g.title +
+              " » en une action que tu peux tenter demain.",
+            "9sem « " + g.title + " » l khotwa sghira t9der dirha ghdda.",
+          )
+    : high
+      ? t(
+          "Repense à une journée avec le thème « " +
+            tagName(high.tag) +
+            " ». Quel moment précis aimerais-tu reproduire ?",
+          "Ach bghiti t3awed men « " + tagName(high.tag) + " » ?",
+        )
+      : low
+        ? t(
+            "Compare deux journées autour du thème « " +
+              tagName(low.tag) +
+              " ». Qu’est-ce qui a fait la différence ?",
+            "Ach kaybdel nharek m3a « " + tagName(low.tag) + " » ?",
+          )
+        : t(
+            "Note un moment qui te donne de l’énergie et un autre qui t’en prend. Que changerais-tu demain ?",
+            "Kteb ach kay3tik ta9a o ach kay3iyik. Ach t9der tbdel ghdda ?",
+          );
+  return `<div class="counts">${ms.map((m) => `<div>${metricName(m.k)}<strong>${val(m.k, m.avg)}</strong><small>${m.n} ${t("jour(s)", "iyam")}</small></div>`).join("")}</div>
+ ${ms
+   .filter((m) => m.above != null)
+   .map(
+     (m) =>
+       `<p><b>${metricName(m.k)}</b>${t("Humeur moyenne à partir de", "L7ala mn")} ${val(m.k, m.avg)} · ${val("mood", m.above)} (${m.h} j.)<br>${t("En dessous", "Ta7t")} · ${val("mood", m.below)} (${m.l} j.)</p>`,
+   )
+   .join("")}
+ ${ms.length ? `<small>${t("Comparaison autour de ta moyenne exacte si chaque groupe compte au moins deux jours. Les jours sans mesure sont exclus. Un lien ne prouve pas une cause.", "Kan9arno mlli ykono jouj iyam ola kter f kol groupe. Hadchi ma kay3nich belli hada howa sabab.")}</small>` : ""}
+ ${feelings.length ? `<h3>${t("Émotions les plus notées", "L2a7asis li kayt3awdo")}</h3>${feelings.map((g) => `<div class="emotionStat"><span>${emotionName(g.title)}</span><i><em style="width:${(100 * g.items.length) / rows.length}%"></em></i>${g.items.length} j.</div>`).join("")}` : ""}
+ <div class="note"><b>${I("Lightbulb")}${t("Une piste à explorer", "Fikra tjerebha")}</b><p dir="auto">${E(prompt)}</p>${btn("nav4", t("Voir mes objectifs", "Chouf ahdafi"), "ArrowRight", "plain")}</div>`;
+}
+const extraKeys = ["emotions", "sleep", "energy", "stress", "next", "memory"];
+const extraLabels = () => [
+  t("Émotions choisies", "L2a7asis"),
+  ...metrics.map(metricName),
+  t("Prochain pas", "Khotwa jaya"),
+  t("Titre du souvenir", "Smiya dyal dikra"),
+];
+function extraText(e, k) {
+  if (k === "emotions") return e.emotions?.map(emotionName).join(", ");
+  if (metrics.includes(k)) return e[k] == null ? "" : val(k, e[k]);
+  return e[k];
+}
+function contextForAI(rows) {
+  const { high, low } = patterns(rows);
+  const evidence = {
+    days: rows.length,
+    associations: [high, low].filter(Boolean),
+    metrics: measures(rows).filter(Boolean),
+    goals: groups(rows, "goal")
+      .slice(0, 3)
+      .map((g) => [
+        g.title.slice(0, 100),
+        status(g.last),
+        g.last.next?.slice(0, 100),
+      ]),
+    strengths: recurring(rows, "strength").map((g) => g.title.slice(0, 65)),
+    obstacles: recurring(rows, "block").map((g) => g.title.slice(0, 65)),
+  };
+  return (
+    JSON.stringify(evidence).slice(0, 1700) +
+    "\n" +
+    rows
+      .slice(-3)
+      .map((e) =>
+        [e.date, e.story.slice(0, 120), e.feel.slice(0, 100), e.emotions].join(
+          " · ",
+        ),
+      )
+      .join("\n")
+  );
+}
+function bookSettings() {
+  return `<label>${t("Titre du livre", "Smiya dyal lktab")}<input id="bookTitle" maxlength="120" placeholder="${t("Mon histoire", "9issati")}" dir="auto"></label><label>${t("Signature", "Taw9i3")}<input id="by" maxlength="80" placeholder="${t("Prénom ou pseudonyme", "Smiytek")}" dir="auto"></label>
+ <label>${t("Un chapitre par…", "Fasl l kol…")}<select id="groupBy"><option value="month">${t("Mois", "Chher")}</option><option value="year">${t("Année", "3am")}</option><option value="day">${t("Journée", "Nhar")}</option></select></label>
+ <label class="opt"><input type="checkbox" id="favorites">${t("Souvenirs titrés uniquement", "Ghir dikrayat b smiya")}</label>`;
+}
+function cover(title, by) {
+  return `<div class="cover">${logo}<strong dir="auto">${E(title)}</strong><div dir="auto">${E(by)}</div>${sprig}</div>`;
+}
+function bookInfo() {
+  return {
+    title: $("#bookTitle").value.trim() || t("Mon histoire", "9issati"),
+    by: $("#by").value.trim(),
+    text: $("#draft").value,
+  };
+}
+function openManuscript() {
+  if (!manuscript || !confirmLeave()) return;
+  cancelAI();
+  dirty = false;
+  $("#bookTitle").value = manuscript.title;
+  $("#by").value = manuscript.by;
+  $(".output").innerHTML =
+    `<h2>${t("Mon manuscrit", "Ktabi")}</h2><p>Cette copie est indépendante des pages du journal. Les filtres permettent de créer un nouvel aperçu. Pour effacer une information, pense aussi à la retirer du manuscrit.</p>${editor(true, manuscript.title, manuscript.by, manuscript.text, aiButton())}`;
+  wireEditor(true);
+}
+function editor(book, title, by, draft, ai = "") {
+  return `${book ? cover(title, by) : ""}<textarea dir="auto" id="draft" aria-label="Aperçu modifiable" rows="15">${E(draft)}</textarea><p class="hint">${book ? t("Enregistre tes retouches avant de quitter.", "7fed tbdelat 9bel matkhrej.") : t("Cet aperçu est temporaire.", "Hadchi mo2a9at.")} ${t("Les exports sont en clair.", "Les exports bla chiffrement.")}</p><div class="wrap">${book ? btn("keep", t("Enregistrer le livre", "7fed lktab"), "Save", "primary") : ""}${btn("print", "PDF / Imprimer", "Printer", book ? "outline" : "primary")}${btn("text", "Texte", "Download")}${book ? ai : ""}</div>`;
+}
+function wireEditor(book) {
+  $("#draft").oninput = () => (dirty = true);
+  if (book)
+    for (const id of ["bookTitle", "by"])
+      $("#" + id).oninput = () => {
+        if (!$("#draft")) return;
+        const b = bookInfo();
+        $(".cover").outerHTML = cover(b.title, b.by);
+        dirty = true;
+      };
+}
+function formatPages(rows, opts, book, style) {
+  const sections = [];
+  let last = "",
+    count = 0;
+  for (const e of rows) {
+    const text = [];
+    if (opts.includes("mood"))
+      text.push(moodName(e.mood) + " (" + (e.mood + 1) + "/5)");
+    if (opts.includes("tags") && e.tags.length)
+      text.push(e.tags.map(tagName).join(", "));
+    for (const [j, key] of fields.entries())
+      if (opts.includes(key) && e[key])
+        text.push(
+          (book && j < 2 ? "" : labels()[j] + " — ") +
+            e[key] +
+            (key === "goal" && e.status ? " (" + status(e) + ")" : ""),
+        );
+    for (const [j, key] of extraKeys.entries())
+      if (
+        opts.includes(key) &&
+        !(book && key === "memory") &&
+        extraText(e, key)
+      )
+        text.push(extraLabels()[j] + " — " + extraText(e, key));
+    const memory = book && opts.includes("memory") ? e.memory : "";
+    if (!text.length && !memory) continue;
+    const d = cap(fmt(e.date));
+    let heading = d;
+    if (book) {
+      const grouping = $("#groupBy").value;
+      const chapter =
+        grouping === "year"
+          ? e.date.slice(0, 4)
+          : grouping === "month"
+            ? cap(fmt(e.date, { month: "long", year: "numeric" }))
+            : d;
+      if (chapter !== last) {
+        last = chapter;
+        sections.push(t("Chapitre ", "Fasl ") + ++count + " · " + chapter);
+      }
+      heading = [
+        d,
+        "✧  " + d + "  ✧",
+        e.date,
+        d + "\n\n" + t("À toi qui me reliras,", "Lik nta li ghadi t9rani,"),
+      ][style];
+      if (grouping === "day" && !style) heading = "";
+      if (memory) heading += "\n" + memory;
+    }
+    sections.push(
+      (heading + "\n" + text.join(book && style !== 2 ? "\n\n" : "\n")).trim(),
+    );
+  }
+  return sections.filter(Boolean);
+}
+
 function journal() {
   const e = entries[date];
   const placeholders = dar
@@ -166,14 +538,19 @@ function journal() {
   $("#body").innerHTML = `<div class="layout"><section class="card editor">
  <h2>${t("Comment te sens-tu", "Kifach kat7ess")}${date === today() ? t(" aujourd’hui", " lyoma") : ""} ?</h2>
  <div class="moods" role="radiogroup" aria-label="Humeur">${moods.map((_, i) => `<label><input type="radio" name="mood" value="${i}" ${e?.mood === i ? "checked" : ""}>${face(i)}<span>${moodName(i)}</span></label>`).join("")}</div>
- <div class="line"></div>${field(0, "PenLine", 4)}${field(1, "Heart")}
+ ${daily(e)}
+ <div class="line"></div>${field(0, "PenLine", 4)}
+ <label class="memory">${I("BookHeart")}<input maxlength="110" id="memory" dir="auto" placeholder="${t("Donner un titre à ce souvenir pour mon livre", "Smi had dikra l ktabi")}" value="${E(e?.memory)}"></label>
+ ${field(1, "Heart")}${emotionBar(e)}
  <div class="field"><span>${I("Tags")}${t("Les thèmes de ta journée", "Ach kan f nharek")}</span><div class="chips">${tags.map((v) => `<label><input type="checkbox" value="${v}" ${e?.tags.includes(v) ? "checked" : ""}>${tagName(v)}</label>`).join("")}</div></div>
- <details ${e?.goal || e?.strength || e?.block ? "open" : ""}><summary>${I("Compass")}${t("Objectif, force et obstacle", "Lhadaf, l9owa o l3a2i9")}${I("ChevronDown")}</summary>${field(2, "Compass", 1)}${field(3, "Sun", 1)}${field(4, "Leaf", 1)}</details>
+ <details id="goals" ${e?.goal || e?.strength || e?.block ? "open" : ""}><summary>${I("Compass")}${t("Objectif, force et obstacle", "Lhadaf, l9owa o l3a2i9")}${I("ChevronDown")}</summary>${goalInput(e)}${field(3, "Sun", 1)}${field(4, "Leaf", 1)}</details>
  <div class="footer">${e ? small("delete", "Trash2", "Supprimer la journée") : ""}<span>${I("LockKeyhole")}${t("Journal privé", "Daftar khass")}</span>${btn("save", e ? t("Mettre à jour", "7fed tbdelat") : t("Enregistrer", "7fed"), "Check", "primary")}</div>
- </section><aside><section class="card" id="calendar"></section>
+ </section><aside><section class="card" id="calendar"></section><section class="card mini access">${btn("remember", t("Raconter un souvenir", "7ki dikra"), "BookHeart", "plain")}${btn("search", t("Rechercher une page", "9elleb f daftari"), "Search", "plain")}</section>
  <section class="inspire">${sprig}<div class="row"><b>${I("Sparkles")}${t("Question du jour", "Sou2al lyoma")}</b>${small("shuffle", "RefreshCw", "Autre question")}</div><p id="prompt">${prompts()[promptIndex]}</p>${btn("use", t("Répondre", "Njaweb"), "ArrowRight", "plain")}</section>
- <section class="card mini">${btn("search", t("Rechercher une page", "9elleb f daftari"), "Search", "plain")}</section></aside></div>`;
+</aside></div>`;
   calendar();
+  if ($("#existing"))
+    $("#existing").onchange = (event) => fillGoal(event.target.value);
   $(".editor").oninput = () => (dirty = true);
 }
 function calendar() {
@@ -233,25 +610,46 @@ function readEntry() {
     $(".moods").scrollIntoView({ block: "center" });
     return;
   }
+  if (!$("#sleep").reportValidity()) return;
+  if (
+    !$("#goal").value.trim() &&
+    ($("#next").value.trim() || $("#status").value !== "active")
+  ) {
+    $("#goals").open = true;
+    $("#goal").focus();
+    toast(t("Donne un nom à ton objectif.", "Semmi lhadaf dyalk."));
+    return;
+  }
   return {
     mood: Number(checked.value),
-    tags: all(".chips :checked").map((n) => n.value),
+    ...readExtra(),
+    tags: all(".chips:not(.emotions) :checked").map((n) => n.value),
     ...Object.fromEntries(fields.map((k) => [k, $("#" + k).value.trim()])),
   };
 }
-async function commit(data, key = secret) {
+async function commit(
+  data,
+  key = secret,
+  book = manuscript,
+  savingBook = false,
+) {
   const token = revision;
-  const encoded = await seal(data, key);
+  const encoded = await seal(data, key, book);
   if (token !== revision) return;
   if (localStorage.getItem(storageKey) !== snapshot) throw Error("conflict");
   localStorage.setItem(storageKey, encoded);
   entries = data;
+  manuscript = book;
   secret = key;
   snapshot = encoded;
   dirty = false;
   dialog.close();
   render();
-  toast(t("Journal enregistré et chiffré", "Daftarek t7fed"));
+  toast(
+    savingBook
+      ? t("Manuscrit enregistré et chiffré", "Ktabek t7fed")
+      : t("Journal enregistré et chiffré", "Daftarek t7fed"),
+  );
 }
 function passwordForm(setup) {
   modal(
@@ -277,7 +675,9 @@ function download(data, name) {
     new Blob([data], {
       type: name.endsWith("json")
         ? "application/json"
-        : "text/plain;charset=utf-8",
+        : name.endsWith(".ics")
+          ? "text/calendar;charset=utf-8"
+          : "text/plain;charset=utf-8",
     }),
   );
   link.download = name;
@@ -323,6 +723,7 @@ function search() {
             fmt(d),
             ...fields.map((k) => entries[d][k]),
             ...entries[d].tags.map(tagName),
+            ...extraKeys.map((k) => extraText(entries[d], k)),
           ]
             .join(" ")
             .toLowerCase()
@@ -346,9 +747,11 @@ function report() {
   const dates = Object.keys(entries).sort();
   $("#body").innerHTML =
     `<div class="layout reports"><section class="card output"></section><aside><section class="card settings"><h3>${I("Settings2")}${t("Ma sélection", "L2ikhtiyar dyali")}</h3>
- <label>Du<input id="start" type="date" value="${dates[0]}" max="${today()}"></label><label>Au<input id="end" type="date" value="${dates.at(-1)}" max="${today()}"></label>
- ${view === 2 ? `<label>Style du récit<select id="style">${styles.map((s) => "<option>" + s + "</option>").join("")}</select></label><label>Inspiration littéraire (IA)<input id="author" maxlength="80" placeholder="Nom d’un auteur, facultatif"></label>` : ""}
- ${view > 1 ? ["Humeur", "Thèmes", ...labels()].map((s, i) => `<label class="opt"><input type="checkbox" value="${["mood", "tags", ...fields][i]}" ${view === 3 ? (i < 2 ? "checked" : "") : i === 2 || i === 3 ? "checked" : ""}>${s}</label>`).join("") : ""}
+ ${view === 2 && manuscript ? `<div class="row">${btn("resume", t("Ouvrir mon manuscrit", "7ell ktabi"), "BookOpen", "plain")}${small("dropBook", "Trash2", "Supprimer le manuscrit")}</div>` : ""}
+ <div class="period">${[7, 30, 0].map((n) => `<button data-a="period" data-days="${n}">${n ? n + t(" jours", " iyam") : t("Tout", "Kolchi")}</button>`).join("")}</div>
+ <label>Du<input id="start" type="date" value="${dates[0] || today()}" max="${today()}"></label><label>Au<input id="end" type="date" value="${dates.at(-1) || today()}" max="${today()}"></label>
+ ${view === 2 ? `${bookSettings()}<label>Style du récit<select id="style">${styles.map((s) => "<option>" + s + "</option>").join("")}</select></label><label>Inspiration littéraire (IA)<input id="author" maxlength="80" placeholder="Nom d’un auteur, facultatif"></label>` : ""}
+ ${view > 1 ? [t("Humeur", "L7ala"), t("Thèmes", "Mawadi3"), ...labels(), ...extraLabels()].map((s, i) => `<label class="opt"><input type="checkbox" value="${["mood", "tags", ...fields, ...extraKeys][i]}" ${view === 3 ? (i < 2 ? "checked" : "") : i === 2 || i === 3 || i === 12 ? "checked" : ""}>${s}</label>`).join("") : ""}
  <details><summary>Journées incluses ${I("ChevronDown")}</summary>${dates
    .slice()
    .reverse()
@@ -359,7 +762,7 @@ function report() {
    .join("")}</details>
  </section></aside></div>`;
   $(".settings").onchange = (e) => {
-    if (e.target.id === "author") return;
+    if (["author", "bookTitle", "by"].includes(e.target.id)) return;
     if (!confirmLeave()) {
       if (e.target.type === "checkbox") e.target.checked = !e.target.checked;
       else e.target.value = e.target.dataset.old;
@@ -370,11 +773,19 @@ function report() {
     update();
   };
   update();
+  if (view === 2 && manuscript && !Object.keys(entries).length)
+    openManuscript();
 }
 function selection() {
   const keys = all(".opt input.include:checked")
     .map((n) => n.value)
-    .filter((d) => d >= $("#start").value && d <= $("#end").value)
+    .filter(
+      (d) =>
+        d >= $("#start").value &&
+        d <= $("#end").value &&
+        entries[d] &&
+        (!$("#favorites")?.checked || entries[d].memory),
+    )
     .reverse();
   return keys.map((d) => ({ ...entries[d], date: d }));
 }
@@ -384,22 +795,16 @@ function update() {
   );
   const rows = selection(),
     out = $(".output"),
-    opts = all(".opt input:checked:not(.include)").map((n) => n.value);
+    opts = all(".opt input:checked:not(.include):not(#favorites)").map(
+      (n) => n.value,
+    );
   if (!rows.length || (!opts.length && view > 1)) {
     out.innerHTML =
       "<p>Choisis au moins une journée et une information à inclure.</p>";
     return;
   }
   const { avg, stats, high, low } = patterns(rows);
-  const ai =
-    btn(
-      "ai",
-      view === 1
-        ? t("Réflexion avec l’IA", "Nsi7a b IA")
-        : t("Écrire avec l’IA", "Kteb b IA"),
-      "Sparkles",
-      "primary",
-    ) + '<div id="progress" role="status"></div>';
+  const ai = aiButton();
   const total =
     rows.length +
     " " +
@@ -423,7 +828,7 @@ function update() {
    )
    .join("")}</div>
  <small>${t("Jusqu’aux 30 dernières pages. Clique sur une barre pour relire.", "Klik 3la nhar bach t9rah.")}</small>
- <h3>${t("Thèmes récurrents", "Ach kayt3awed")}</h3>
+ ${comparisons(rows)}<h3>${t("Thèmes récurrents", "Ach kayt3awed")}</h3>
  ${stats.map((v) => `<div class="row stat"><b>${tagName(v.tag)}</b>${v.n} j. · ${v.value.toFixed(1)} / 5</div>`).join("") || "<p>Ajoute des thèmes à tes pages pour les comparer.</p>"}
  <div class="note">${link(high, true) + link(low, false) || t("Note tes thèmes plusieurs jours. Une comparaison demande au moins deux jours avec et deux sans le thème, avec un écart de 0,5 point ou plus.", "3ellem 3la thèmes dyal nharek bach ybano lforou9.")}<small>${t("Ces associations ne prouvent pas de lien de cause à effet.", "Had lforou9 ma kay3niwch belli hada howa sabab.")}</small></div>
  ${[2, 3, 4]
@@ -440,44 +845,35 @@ function update() {
        : "";
    })
    .join("")}
- ${ai}<div id="reflection" dir="auto"></div>`;
+ <label class="picker">${t("Question pour l’IA", "Sou2al l IA")}<select id="focus"><option value="patterns">${t("Quels liens remarquer ?", "Ach kayt3awed ?")}</option><option value="goal">${t("Comment avancer sur mon objectif ?", "Kifach nwsel l hadafi ?")}</option><option value="strength">${t("Quelles forces puis-je réutiliser ?", "Kifach nstafed mn no9at 9owti ?")}</option></select></label><br><br>${ai}<div id="reflection" dir="auto"></div>`;
   } else {
     const book = view === 2,
       style = book ? $("#style").selectedIndex : 0;
     const title = book
-      ? t("Mon histoire", "9issati")
+      ? $("#bookTitle").value.trim() || t("Mon histoire", "9issati")
       : t("Mes notes pour la séance", "No9at dyali l jalsa");
-    const sections = rows
-      .map((e, i) => {
-        const text = [];
-        if (opts.includes("mood"))
-          text.push(moodName(e.mood) + " (" + (e.mood + 1) + "/5)");
-        if (opts.includes("tags") && e.tags.length)
-          text.push(e.tags.map(tagName).join(", "));
-        fields.forEach((k, j) => {
-          if (opts.includes(k) && e[k])
-            text.push((book && j < 2 ? "" : labels()[j] + " — ") + e[k]);
-        });
-        if (!text.length) return "";
-        const d = cap(fmt(e.date));
-        const heading = book
-          ? [
-              "Chapitre " + (i + 1) + " · " + d,
-              "✧  " + d + "  ✧",
-              e.date,
-              d + "\n\nÀ toi qui me reliras,",
-            ][style]
-          : d;
-        return heading + "\n" + text.join(book && style !== 2 ? "\n\n" : "\n");
-      })
-      .filter(Boolean);
+    const sections = formatPages(rows, opts, book, style);
     if (!sections.length) {
       out.innerHTML = "<p>Les champs sélectionnés sont vides.</p>";
       return;
     }
     const draft =
-      title +
-      "\n\n" +
+      (book
+        ? ""
+        : title +
+          "\n\n" +
+          measures(rows)
+            .filter((m) => m && opts.includes(m.k))
+            .map(
+              (m) =>
+                metricName(m.k) +
+                " · " +
+                val(m.k, m.avg) +
+                " (" +
+                m.n +
+                " j.)\n",
+            )
+            .join("")) +
       (!book && opts.includes("mood")
         ? total +
           " · " +
@@ -489,8 +885,8 @@ function update() {
       sections.join("\n\n") +
       (style === 3 ? "\n\nAvec tendresse,\nMoi." : "");
     out.innerHTML = `${headline}<h2>${t("Aperçu modifiable", "9ra o beddel")}</h2><p>${book ? t("Tes propres mots, mis en page. L’IA peut les réécrire dans le style choisi.", "Hadchi b klamk. L’IA t9der t3awed tketbo.") : t("Seules les informations cochées apparaissent. Relis le texte avant de le donner à ton psy.", "Ghir dakchi li khtarti. 9ra 9bel mat3tih l tbib.")}</p>
- <textarea dir="auto" id="draft" aria-label="Aperçu modifiable" rows="15">${E(draft)}</textarea><p class="hint">Les changements de cet aperçu sont temporaires. Les exports sont en clair.</p><div class="wrap">${btn("print", "PDF / Imprimer", "Printer", book ? "outline" : "primary")}${btn("text", "Texte", "Download")}${book ? ai : ""}</div>`;
-    $("#draft").oninput = () => (dirty = true);
+ ${editor(book, title, book ? $("#by").value.trim() : "", draft, ai)}`;
+    wireEditor(book);
   }
 }
 function askAI() {
@@ -502,7 +898,7 @@ function askAI() {
   const scope =
     view === 2
       ? "L’IA réécrira l’aperçu en remplaçant son texte."
-      : "L’IA lira les notes et les émotions de la période sélectionnée.";
+      : "L’IA recevra une synthèse de la sélection et des extraits des trois dernières pages choisies.";
   modal(
     "IA sur cet appareil",
     `<p>${scope} Le modèle Qwen 2.5 (1,5 milliard de paramètres) demande environ 1 Go de téléchargement au premier usage et un GPU compatible. Le texte reste dans ce navigateur.</p><p>Le résultat peut contenir des erreurs. Relis-le. Aucune évaluation médicale.</p>${btn("generate", "Continuer", "Sparkles", "primary")}`,
@@ -512,32 +908,30 @@ function generate() {
   dialog.close();
   const book = view === 2,
     rows = selection();
-  const data = book
-    ? $("#draft").value
-    : rows
-        .map((e) =>
-          [
-            e.date,
-            moodName(e.mood),
-            ...e.tags,
-            ...fields.map((k) => e[k]),
-          ].join(" · "),
-        )
-        .join("\n");
+  const data = book ? $("#draft").value : contextForAI(rows);
+  if (!data.trim()) return toast("Ajoute du texte avant de commencer.");
   const instruction =
     (book
       ? "Rewrite the selected diary as a short faithful first person memoir. Style: " +
         $("#style").value +
         ". Literary inspiration (name only, no quotes): " +
         ($("#author").value.trim() || "none") +
-        ". Keep dates, voice and facts. Only output the story."
-      : "Identify one recurring theme, one strength or obstacle with an example if supported, and suggest one small optional everyday action toward a stated goal. Ask one thoughtful question. Keep it brief.") +
+        ". Preserve dates, chapter numbers, headings, voice and facts. Only output the story."
+      : {
+          patterns:
+            "Describe one theme and mood association using the supplied group sizes only if supported.",
+          goal: "Focus on a stated goal and its obstacle. Suggest a concrete step of less than ten minutes.",
+          strength:
+            "Name one strength the writer identified. Suggest how to reuse it.",
+        }[$("#focus").value] +
+        " Cite a short example from the journal if available. If evidence is insufficient, say so. Ask one thoughtful question. Keep it brief.") +
     (dar ? " Respond in Moroccan Darija." : " Réponds uniquement en français.");
   const progress = $("#progress");
   const finish = () => {
     aiRun = false;
     $("[data-a=ai]").disabled = false;
     if (book) $("#draft").readOnly = false;
+    if ($("#focus")) $("#focus").disabled = false;
   };
   const fail = () => {
     finish();
@@ -547,14 +941,14 @@ function generate() {
   };
   worker = new Worker("./worker.js", { type: "module" });
   worker.onerror = fail;
-  const parts = data.match(/[\s\S]{1,2100}/gu) || [""];
+  const parts = book ? passages(data, 1400) : [data];
   let index = 0,
     results = [];
   const next = () => worker.postMessage({ instruction, content: parts[index] });
   const show = (s) =>
     (progress.innerHTML = s + " · " + btn("cancelAI", "Annuler", "", "plain"));
   worker.onmessage = ({ data: r }) => {
-    if (r.failed) return fail();
+    if (r.failed || ("result" in r && !r.result?.trim())) return fail();
     if (!r.result) return show("Modèle · " + r.progress + " %");
     results.push(r.result);
     if (++index < parts.length) {
@@ -565,16 +959,23 @@ function generate() {
     finish();
     cancelAI();
     if (book) {
+      $("#draft").dataset.before = $("#draft").value;
       $("#draft").value = results.join("\n\n");
       dirty = true;
     } else $("#reflection").textContent = results.join("\n\n");
     progress.textContent =
       "Texte généré par IA à vérifier. " +
       (parts.length > 1 ? "Chaque passage a été traité séparément." : "");
+    if (book)
+      progress.insertAdjacentHTML(
+        "beforeend",
+        btn("undoAI", "Revenir au texte précédent", "RefreshCw", "plain"),
+      );
   };
   aiRun = true;
   $("[data-a=ai]").disabled = true;
   if (book) $("#draft").readOnly = true;
+  if ($("#focus")) $("#focus").disabled = true;
   show("Préparation…");
   next();
 }
@@ -583,6 +984,7 @@ function lock() {
   revision++;
   cancelAI();
   secret = null;
+  manuscript = null;
   entries = {};
   dirty = false;
   pending = null;
@@ -650,6 +1052,25 @@ document.onsubmit = (event) => {
   const form = event.target,
     [a, b] = form.querySelectorAll("input");
   run(async () => {
+    if (form.id === "interview") {
+      const q = $("#questionText").textContent;
+      if (a.value !== date || view !== 0) {
+        if (!confirmLeave()) return;
+        dirty = false;
+        change(0, a.value);
+      } else dialog.close();
+      if (q) {
+        $("#story").value += ($("#story").value ? "\n\n" : "") + q + "\n";
+        dirty = true;
+      }
+      $("#story").focus();
+      return;
+    }
+    if (form.id === "schedule") {
+      download(eventFile(a.value), "moment.ics");
+      dialog.close();
+      return;
+    }
     if (form.id === "setup") {
       if (a.value !== b.value) return error("Mots de passe différents.");
       const e = readEntry();
@@ -681,10 +1102,11 @@ document.onsubmit = (event) => {
         )
           return;
         if (snapshot) download(snapshot, "lavida-avant-restauration.json");
-        await commit(vaultData.entries, vaultData.secret);
+        await commit(vaultData.entries, vaultData.secret, vaultData.manuscript);
       } else {
         secret = vaultData.secret;
         entries = vaultData.entries;
+        manuscript = vaultData.manuscript;
       }
       dirty = false;
       change(0, today());
@@ -712,11 +1134,100 @@ document.onclick = (event) => {
       return;
     }
     switch (a) {
+      case "remember":
+        interviewer();
+        break;
+      case "newGoal":
+      case "continueGoal": {
+        if (view !== 4) return;
+        const i = el.closest("[data-goal]")?.dataset.goal;
+        const different =
+          entries[today()]?.goal &&
+          i != null &&
+          objectives()[i].title !== entries[today()].goal;
+        if (
+          different &&
+          !confirm(
+            t(
+              "Une journée contient un seul objectif. Remplacer celui du jour dans le brouillon ?",
+              "Bghiti tbdel hadaf lyoma ?",
+            ),
+          )
+        )
+          return;
+        change(0, today());
+        $("#goals").open = true;
+        if (i != null && (different || !entries[today()]?.goal)) fillGoal(i);
+        $("#goal").focus();
+        break;
+      }
+      case "reminder": {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        modal(
+          t("Planifier un moment", "Khtar nhar"),
+          `<p>${t("Importe le fichier dans ton calendrier. Il contient la date et le titre « Un moment pour moi ». Ton objectif reste dans le journal.", "Zid fichier l calendrier. Lhadaf dyalk kayb9a f daftarek.")}</p><form id="schedule"><input type="date" min="${today()}" value="${day(d)}" required><button class="primary">${I("Download")} Calendrier (.ics)</button></form>`,
+        );
+        break;
+      }
+      case "keep": {
+        if (aiRun) return;
+        if (
+          manuscript &&
+          !confirm("Remplacer le manuscrit enregistré par cet aperçu ?")
+        )
+          return;
+        await commit(entries, secret, bookInfo(), true);
+        if (manuscript) openManuscript();
+        break;
+      }
+      case "resume":
+        openManuscript();
+        break;
+      case "dropBook":
+        if (
+          confirm(
+            "Supprimer uniquement le manuscrit enregistré ? Les pages du journal restent intactes.",
+          ) &&
+          confirmLeave()
+        ) {
+          cancelAI();
+          await commit(entries, secret, null);
+        }
+        break;
+      case "undoAI":
+        if ($("#draft").dataset.before) {
+          $("#draft").value = $("#draft").dataset.before;
+          dirty = true;
+          el.remove();
+        }
+        break;
+      case "period": {
+        if (!confirmLeave()) return;
+        dirty = false;
+        cancelAI();
+        const last = Object.keys(entries).sort().at(-1) || today();
+        const d = at(last);
+        d.setDate(d.getDate() - Number(el.dataset.days) + 1);
+        $("#start").value = +el.dataset.days
+          ? day(d)
+          : Object.keys(entries).sort()[0] || today();
+        $("#end").value = last;
+        update();
+        break;
+      }
+
       case "lang": {
         const draft =
           !view && !locked()
             ? {
                 fields: fields.map((k) => $("#" + k).value),
+                other: Object.fromEntries(
+                  [...metrics, "memory", "next", "status"].map((k) => [
+                    k,
+                    $("#" + k).value,
+                  ]),
+                ),
                 mood: $("[name=mood]:checked")?.value,
                 tags: all(".chips :checked").map((n) => n.value),
                 details: $("details").open,
@@ -730,6 +1241,8 @@ document.onclick = (event) => {
         render();
         if (draft) {
           fields.forEach((k, i) => ($("#" + k).value = draft.fields[i]));
+          for (const [k, v] of Object.entries(draft.other))
+            $("#" + k).value = v;
           all("[name=mood]").forEach(
             (n) => (n.checked = n.value === draft.mood),
           );
@@ -755,7 +1268,9 @@ document.onclick = (event) => {
       }
       case "delete":
         if (
-          confirm("Supprimer définitivement cette journée du journal local ?")
+          confirm(
+            "Supprimer cette journée du journal local ? Le manuscrit et les sauvegardes restent inchangés.",
+          )
         ) {
           const copy = { ...entries };
           delete copy[date];
@@ -833,13 +1348,25 @@ document.onclick = (event) => {
         }
         break;
       case "print":
-        $("#print").textContent = $("#draft").value;
+        if (view === 2) {
+          const b = bookInfo();
+          $("#print").innerHTML =
+            cover(b.title, b.by) +
+            b.text
+              .split(/\n(?=(?:Chapitre|Fasl) \d+ · )/)
+              .map((x) => '<article dir="auto">' + E(x.trim()) + "</article>")
+              .join("");
+        } else $("#print").textContent = $("#draft").value;
         window.print();
         $("#print").textContent = "";
         break;
       case "text":
         download(
-          $("#draft").value,
+          view === 2
+            ? [bookInfo().title, bookInfo().by, $("#draft").value]
+                .filter(Boolean)
+                .join("\n\n")
+            : $("#draft").value,
           view === 2 ? "mon-livre.txt" : "mon-bilan.txt",
         );
         break;
@@ -854,8 +1381,22 @@ document.onclick = (event) => {
         $("#progress").textContent = "";
         $("[data-a=ai]").disabled = false;
         if ($("#draft")) $("#draft").readOnly = false;
+        if ($("#focus")) $("#focus").disabled = false;
         break;
     }
   });
 };
 render();
+
+function aiButton() {
+  return (
+    btn(
+      "ai",
+      view === 1
+        ? t("Réflexion avec l’IA", "Nsi7a b IA")
+        : t("Écrire avec l’IA", "Kteb b IA"),
+      "Sparkles",
+      "primary",
+    ) + '<div id="progress" role="status"></div>'
+  );
+}
